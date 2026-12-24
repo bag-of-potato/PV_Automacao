@@ -33,7 +33,7 @@ def get_template_path(filename: str) -> str:
 
 APP_DIR = get_app_dir()
 TOKEN_FILE = os.path.join(APP_DIR, "token.txt")
-TEMPLATE_PDF = get_template_path("Preçario de por.pdf")
+TEMPLATE_PDF = get_template_path("precario_template.pdf")
 OUTPUT_PDF = os.path.join(APP_DIR, "precario_preenchido.pdf")
 
 DEFAULT_STORE = "1595"
