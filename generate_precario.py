@@ -31,3 +31,7 @@ def main():
         writer.write(out_file)
 
     print(f"Generated '{OUTPUT_PDF}' with {len(items)} product(s) across {total_pages} page(s).")
+
+
+if __name__ == "__main__":
+    main()
