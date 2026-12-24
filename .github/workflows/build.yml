@@ -1,4 +1,4 @@
-name: Build GeneratePrecario
+name: Build GeradorPrecario
 
 on:
   workflow_dispatch:
@@ -9,20 +9,22 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install pypdf reportlab pyinstaller
+        run: pip install requests pypdf reportlab pyinstaller
 
-      - name: Build EXE
-        run: pyinstaller --onefile --name GeneratePrecario generate_precario.py
+      - name: Build Windows EXE
+        run: pyinstaller --onefile --windowed --name GeradorPrecario --add-data "Preçario de por.pdf;." precario_app.py
 
-      - name: Upload EXE
+      - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GeneratePrecario
-          path: dist/GeneratePrecario.exe
+          name: GeradorPrecario
+          path: dist/GeradorPrecario.exe
