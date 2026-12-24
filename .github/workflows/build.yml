@@ -1,0 +1,28 @@
+name: Build GeneratePrecario
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pypdf reportlab pyinstaller
+
+      - name: Build EXE
+        run: pyinstaller --onefile --name GeneratePrecario generate_precario.py
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeneratePrecario
+          path: dist/GeneratePrecario.exe
