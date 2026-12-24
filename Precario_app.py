@@ -74,26 +74,41 @@ def build_headers(token: str) -> dict:
 def fetch_product_and_discount(ean: str, token: str, store_id: str) -> dict:
     headers = build_headers(token)
 
-    # 1. Resolve EAN -> Product ID
+    # 1. Get ID, description, and original price from the first API
     url_prod = (
         f"http://fsj-prodvencs-api.private.prd.azure.farmaciassaojoao.com.br"
         f"/api/produtos?produtoid={ean}"
     )
     r1 = requests.get(url_prod, headers=headers, timeout=15)
     r1.raise_for_status()
-    data = r1.json().get("data") or []
+    raw = r1.json()
+    data = raw if isinstance(raw, list) else (raw.get("data") or [])
 
-    product_id = None
+    prod_item = None
     for item in data:
         pid = item.get("id")
         if pid is not None and str(pid) != "-1":
-            product_id = str(pid)
+            prod_item = item
             break
 
-    if not product_id:
+    if not prod_item:
         raise ValueError(f"EAN {ean} não encontrado na API de produtos.")
 
-    # 2. Fetch active ProdVenc discount & price
+    product_id = str(prod_item["id"])
+    descricao = str(
+        prod_item.get("description")
+        or prod_item.get("descricao")
+        or prod_item.get("name")
+        or prod_item.get("nome")
+        or ""
+    ).strip()
+
+    raw_price = prod_item.get("value") if prod_item.get("value") is not None else prod_item.get("valor")
+    if raw_price is None:
+        raise ValueError(f"Produto {product_id} não retornou valor na API de produtos.")
+    original = Decimal(str(raw_price))
+
+    # 2. Get only the discount percentage from the second API
     url_desc = (
         f"http://fsj-gerenciamento-prodvencs-api.k3s.prd.farmaciassaojoao.com.br"
         f"/api/v1/management/prodvencs?stores={store_id}&products={product_id}&active=true&page=0"
@@ -106,15 +121,14 @@ def fetch_product_and_discount(ean: str, token: str, store_id: str) -> dict:
         raise ValueError(f"Produto {product_id} sem cadastro ativo em ProdVenc (loja {store_id}).")
 
     chosen = next((c for c in content if (c.get("discount") or 0) > 0), content[0])
-
-    original = Decimal(str(chosen["price"]))
     discount = Decimal(str(chosen.get("discount") or 0))
+
     raw_discounted = original * (Decimal("1") - (discount / Decimal("100")))
     discounted = raw_discounted.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
 
     return {
-        "product_id": str(chosen.get("productId", product_id)),
-        "descricao": str(chosen.get("name", "")).strip(),
+        "product_id": product_id,
+        "descricao": descricao,
         "original": f"{original:.2f}".replace(".", ","),
         "discounted": f"{discounted:.2f}".replace(".", ","),
         "discount_pct": f"{discount:g}%",
