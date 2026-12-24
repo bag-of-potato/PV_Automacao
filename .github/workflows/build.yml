@@ -21,7 +21,7 @@ jobs:
         run: pip install requests pypdf reportlab pyinstaller
 
       - name: Build Windows EXE
-        run: pyinstaller --onefile --windowed --name GeradorPrecario --add-data "Preçario de por.pdf;." precario_app.py
+        run: pyinstaller --onefile --windowed --name GeradorPrecario --add-data "precario_template.pdf;." precario_app.py
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
