@@ -46,7 +46,7 @@ ROW_STEP = 102.047
 
 DE_X, DE_Y = 70.0, 766.0
 POR_X, POR_Y = 141.0, 763.0
-DESC_X, DESC_Y = 105.5, 812.0
+DESC_X, DESC_Y = 105.5, 815.0
 DESC_FONT_SIZE = 7.5
 DESC_LINE_GAP = 9.0
 DESC_MAX_CHARS = 32
@@ -194,8 +194,8 @@ class PrecarioApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Gerador de Preçário - ProdVenc")
-        self.geometry("760x520")
-        self.minsize(680, 440)
+        self.geometry("800x520")
+        self.minsize(700, 440)
 
         self.products: list[dict] = []
         self._build_ui()
@@ -220,15 +220,23 @@ class PrecarioApp(tk.Tk):
         ttk.Button(top, text="Salvar Token", command=self._save_token).grid(row=0, column=4, padx=6, pady=6)
         top.columnconfigure(1, weight=1)
 
-        # Input frame: EAN
+        # Input frame: EAN & Quantity
         ean_frame = ttk.Frame(self)
         ean_frame.pack(fill="x", **pad)
 
         ttk.Label(ean_frame, text="EAN / Código:").pack(side="left", padx=(0, 6))
         self.ean_var = tk.StringVar()
         self.ean_entry = ttk.Entry(ean_frame, textvariable=self.ean_var, font=("Segoe UI", 11))
-        self.ean_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        self.ean_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
         self.ean_entry.bind("<Return>", lambda _e: self._on_add_click())
+
+        ttk.Label(ean_frame, text="Qtd:").pack(side="left", padx=(0, 4))
+        self.qty_var = tk.StringVar(value="1")
+        self.qty_spin = ttk.Spinbox(
+            ean_frame, from_=1, to=99, textvariable=self.qty_var, width=5, font=("Segoe UI", 11)
+        )
+        self.qty_spin.pack(side="left", padx=(0, 8))
+        self.qty_spin.bind("<Return>", lambda _e: self._on_add_click())
 
         self.add_btn = ttk.Button(ean_frame, text="Adicionar", command=self._on_add_click)
         self.add_btn.pack(side="left")
@@ -237,19 +245,21 @@ class PrecarioApp(tk.Tk):
         table_frame = ttk.Frame(self)
         table_frame.pack(fill="both", expand=True, **pad)
 
-        cols = ("id", "descricao", "original", "discounted", "discount")
+        cols = ("id", "descricao", "original", "discounted", "discount", "qty")
         self.tree = ttk.Treeview(table_frame, columns=cols, show="headings", selectmode="extended")
         self.tree.heading("id", text="ID")
         self.tree.heading("descricao", text="Descrição")
         self.tree.heading("original", text="De (R$)")
         self.tree.heading("discounted", text="Por (R$)")
         self.tree.heading("discount", text="Desc.")
+        self.tree.heading("qty", text="Qtd")
 
-        self.tree.column("id", width=90, anchor="center")
-        self.tree.column("descricao", width=360, anchor="w")
-        self.tree.column("original", width=85, anchor="center")
-        self.tree.column("discounted", width=85, anchor="center")
-        self.tree.column("discount", width=65, anchor="center")
+        self.tree.column("id", width=85, anchor="center")
+        self.tree.column("descricao", width=350, anchor="w")
+        self.tree.column("original", width=80, anchor="center")
+        self.tree.column("discounted", width=80, anchor="center")
+        self.tree.column("discount", width=60, anchor="center")
+        self.tree.column("qty", width=50, anchor="center")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -271,6 +281,9 @@ class PrecarioApp(tk.Tk):
         ttk.Label(self, textvariable=self.status_var, relief="sunken", anchor="w").pack(fill="x", side="bottom")
 
         self.ean_entry.focus_set()
+
+    def _total_tags(self) -> int:
+        return sum(item["qty"] for item in self.products)
 
     def _load_saved_token(self):
         if os.path.exists(TOKEN_FILE):
@@ -302,17 +315,28 @@ class PrecarioApp(tk.Tk):
         if not ean:
             return
 
+        try:
+            qty = int(self.qty_var.get().strip())
+            if qty < 1:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Quantidade inválida", "Informe uma quantidade inteira maior ou igual a 1.")
+            self.qty_var.set("1")
+            return
+
         self.add_btn.config(state="disabled")
         self.ean_entry.config(state="disabled")
+        self.qty_spin.config(state="disabled")
         self.status_var.set(f"Consultando EAN {ean}...")
 
         threading.Thread(
-            target=self._fetch_worker, args=(ean, token, store), daemon=True
+            target=self._fetch_worker, args=(ean, token, store, qty), daemon=True
         ).start()
 
-    def _fetch_worker(self, ean: str, token: str, store: str):
+    def _fetch_worker(self, ean: str, token: str, store: str, qty: int):
         try:
             item = fetch_product_and_discount(ean, token, store)
+            item["qty"] = qty
             self.after(0, self._on_fetch_success, item)
         except requests.HTTPError as exc:
             code = exc.response.status_code if exc.response is not None else "?"
@@ -332,11 +356,14 @@ class PrecarioApp(tk.Tk):
                 item["original"],
                 item["discounted"],
                 item["discount_pct"],
+                item["qty"],
             ),
         )
         self.ean_var.set("")
+        self.qty_var.set("1")
         self.status_var.set(
-            f"Adicionado: {item['descricao']} ({item['original']} -> {item['discounted']}) | Total: {len(self.products)}"
+            f"Adicionado: {item['qty']}x {item['descricao']} ({item['original']} -> {item['discounted']}) "
+            f"| Total: {len(self.products)} produto(s) / {self._total_tags()} etiqueta(s)"
         )
         self._unlock_input()
 
@@ -348,6 +375,7 @@ class PrecarioApp(tk.Tk):
     def _unlock_input(self):
         self.add_btn.config(state="normal")
         self.ean_entry.config(state="normal")
+        self.qty_spin.config(state="normal")
         self.ean_entry.focus_set()
         self.ean_entry.select_range(0, "end")
 
@@ -360,7 +388,10 @@ class PrecarioApp(tk.Tk):
             self.tree.delete(item_id)
         for idx in indices:
             del self.products[idx]
-        self.status_var.set(f"Removido(s) {len(indices)} item(ns). Total: {len(self.products)}")
+        self.status_var.set(
+            f"Removido(s) {len(indices)} item(ns). "
+            f"Total: {len(self.products)} produto(s) / {self._total_tags()} etiqueta(s)"
+        )
 
     def _clear_all(self):
         self.tree.delete(*self.tree.get_children())
@@ -371,9 +402,14 @@ class PrecarioApp(tk.Tk):
         if not self.products:
             messagebox.showwarning("Lista vazia", "Adicione pelo menos um produto antes de gerar o PDF.")
             return
+
+        expanded_items = [item for item in self.products for _ in range(item["qty"])]
+
         try:
-            pages = generate_pdf(self.products)
-            self.status_var.set(f"PDF gerado com {len(self.products)} produto(s) em {pages} página(s).")
+            pages = generate_pdf(expanded_items)
+            self.status_var.set(
+                f"PDF gerado com {len(expanded_items)} etiqueta(s) em {pages} página(s)."
+            )
             messagebox.showinfo("Sucesso", f"Arquivo salvo em:\n{OUTPUT_PDF}")
         except Exception as exc:
             messagebox.showerror("Erro ao gerar PDF", str(exc))
